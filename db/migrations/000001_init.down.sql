@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS watermill_events;
+DROP TABLE IF EXISTS user_views;
+DROP TABLE IF EXISTS orders;
