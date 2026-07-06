@@ -6,17 +6,18 @@ import (
 
 	"github.com/ThreeDotsLabs/watermill"
 	"github.com/ThreeDotsLabs/watermill/message"
-	watermillsql "github.com/ThreeDotsLabs/watermill-sql/v3/pkg/sql"
+	coreevent "github.com/f0bima/go-core/event"
+	"github.com/f0bima/go-core/telemetry"
 	"github.com/f0bima/go-order-starter/internal/feature/order/domain"
 	"gorm.io/gorm"
 )
 
 type postgresOrderRepository struct {
 	db        *gorm.DB
-	publisher *watermillsql.Publisher
+	publisher message.Publisher
 }
 
-func NewPostgresOrderRepository(db *gorm.DB, publisher *watermillsql.Publisher) domain.OrderRepository {
+func NewPostgresOrderRepository(db *gorm.DB, publisher message.Publisher) domain.OrderRepository {
 	return &postgresOrderRepository{
 		db:        db,
 		publisher: publisher,
@@ -41,7 +42,11 @@ func (r *postgresOrderRepository) CreateOrder(ctx context.Context, order *domain
 
 		msg := message.NewMessage(watermill.NewUUID(), payload)
 
-		err = r.publisher.Publish("order.created", msg)
+		// Inject trace context so that the downstream services can link it
+		telemetry.InjectWatermillContext(ctx, msg)
+
+		// Use PublishWithinTx to publish to the SQL Outbox safely within the GORM transaction
+		err = coreevent.PublishWithinTx(tx, "order.created", msg, watermill.NewStdLogger(false, false))
 		if err != nil {
 			return err
 		}
@@ -55,7 +60,7 @@ func (r *postgresOrderRepository) UpdateOrderStatus(ctx context.Context, orderID
 }
 
 func (r *postgresOrderRepository) GetOrdersByCustomer(ctx context.Context, customerID string) ([]domain.OrderWithUser, error) {
-	var results []domain.OrderWithUser
+	results := []domain.OrderWithUser{}
 
 	err := r.db.WithContext(ctx).
 		Table("orders").

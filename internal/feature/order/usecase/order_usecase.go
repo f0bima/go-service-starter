@@ -6,6 +6,7 @@ import (
 
 	"github.com/f0bima/go-order-starter/internal/feature/order/domain"
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
 )
 
 type OrderUseCase interface {
@@ -24,6 +25,9 @@ func NewOrderUseCase(orderRepo domain.OrderRepository) OrderUseCase {
 }
 
 func (u *orderUseCase) CreateOrder(ctx context.Context, customerID string, amount float64) (*domain.Order, error) {
+	ctx, span := otel.Tracer("order-service").Start(ctx, "OrderUseCase.CreateOrder")
+	defer span.End()
+
 	order := &domain.Order{
 		ID:         uuid.New().String(),
 		CustomerID: customerID,
@@ -41,5 +45,8 @@ func (u *orderUseCase) CreateOrder(ctx context.Context, customerID string, amoun
 }
 
 func (u *orderUseCase) GetCustomerOrders(ctx context.Context, customerID string) ([]domain.OrderWithUser, error) {
+	ctx, span := otel.Tracer("order-service").Start(ctx, "OrderUseCase.GetCustomerOrders")
+	defer span.End()
+
 	return u.orderRepo.GetOrdersByCustomer(ctx, customerID)
 }
